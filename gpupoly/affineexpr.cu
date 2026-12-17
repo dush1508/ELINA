@@ -98,7 +98,7 @@ template Vector<double> AffineExpr<double>::evaluate(const Vector<float>& bounds
 template Vector<float> AffineExpr<float>::evaluate(const Vector<double>& bounds) const;
 
 template <int lgBlockSize, bool up, typename T>
-__global__ void putBack(Intv<T>* dest, const T* bound, const int* annoyingList, int size)
+__global__ void putBack(Intv<T>* dest, const T* bound, const int* annoyingList, int size, bool replace)
 {
 	int i = (blockIdx.x << lgBlockSize) + threadIdx.x;
 	if (i < size)
@@ -108,26 +108,26 @@ __global__ void putBack(Intv<T>* dest, const T* bound, const int* annoyingList, 
 		T u = bound[i];
 		if (up)
 		{
-			if (u < cur.high)
+			if (replace || u < cur.high)
 				cur.high = u;
 		}
 		else
 		{
-			if (u > cur.low)
+			if (replace || u > cur.low)
 				cur.low = u;
 		}
 		dest[row] = cur;
 	}
 }
 template <typename T>
-void AffineExpr<T>::evaluateAndUpdate(Vector<T>& dest, const Vector<T>& bounds) const
+void AffineExpr<T>::evaluateAndUpdate(Vector<T>& dest, const Vector<T>& bounds, bool replace) const
 {
 	assert(bounds.size() == n);
 	auto res = evaluate(bounds);
 	if(up)
-	putBack<10, true,T> << <(m + 1023) / 1024, 1024 >> > (dest, res, rows, m);
+	putBack<10, true,T> << <(m + 1023) / 1024, 1024 >> > (dest, res, rows, m, replace);
 	else
-	putBack<10, false,T> << <(m + 1023) / 1024, 1024 >> > (dest, res, rows, m);
+	putBack<10, false,T> << <(m + 1023) / 1024, 1024 >> > (dest, res, rows, m, replace);
 	gpuChkKer();
 }
 

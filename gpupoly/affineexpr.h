@@ -220,7 +220,7 @@ struct AffineExpr
 	Vector<T> evaluate(const Vector<Tr>& bounds) const;
 
 	//! Returns Evaluates the expressions given the value of the neurons of layer, and updates dest if the new bounds are better.
-	void evaluateAndUpdate(Vector<T>& dest, const Vector<T>& bounds) const;
+	void evaluateAndUpdate(Vector<T>& dest, const Vector<T>& bounds, bool replace = false) const;
 
 	//! Removes the row of the expression that do not appear in rows.
 	void selectRows(size_t size, int* rows);

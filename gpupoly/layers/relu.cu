@@ -27,6 +27,7 @@
   */
 #include "relu.h"
 #include "../intv.h"
+#include <cstdlib>
 #include "../filters.h"
 #include <type_traits>
 
@@ -84,8 +85,18 @@ void ReLU::eval(Vector<T>& dest, bool sound, bool precise)
 	assert(dest.interval());
 	if (precise)
 	{
-		nn.reEvaluateLayer(parent, ContainsZero<T>(), true, sound);
-		nn.reEvaluateLayer(parent, ContainsZero<T>(), false, sound);
+		//FEAT: GPUPOLY_NO_SKIP=1 back-substitutes every ReLU input, including neurons the interval bounds already decide; unset = as published.
+		static const bool noSkip = std::getenv("GPUPOLY_NO_SKIP") != nullptr;
+		if (noSkip)
+		{
+			nn.reEvaluateLayer(parent, AlwaysKeep<T>(), true, sound);
+			nn.reEvaluateLayer(parent, AlwaysKeep<T>(), false, sound);
+		}
+		else
+		{
+			nn.reEvaluateLayer(parent, ContainsZero<T>(), true, sound);
+			nn.reEvaluateLayer(parent, ContainsZero<T>(), false, sound);
+		}
 	}
 	if(useAreaHeuristic)
 		evalReLU<T, true> << <(this->outputSize + 255) / 256, 256 >> > (dest, activCst<T>(), activFac<T>(), nn.getConcreteBounds<T>(parent), this->outputSize);

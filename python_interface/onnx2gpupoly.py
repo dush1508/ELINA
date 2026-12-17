@@ -93,6 +93,11 @@ def onnx2gpupoly(graph, useAreaHeuristic=True):
                 return nn.add_bias(rhs,lhsIndex), lhs
             assert product(rhs) == lhs.size, "Incompatible dimensions (multidirectional broadcasting is not yet fully supported)"
             return nn.add_bias(lhs, rhsIndex), rhs
+        if (layer.op_type == "Mul"):
+            lhsIndex, lhs = getLayer(layer.input[0])
+            rhsIndex, rhs = getLayer(layer.input[1])
+            assert lhsIndex == -1 and rhsIndex == -1, "Mul is only supported between constants."
+            return -1, lhs * rhs
         if (layer.op_type=="BatchNormalization"):
             return getLayer(layer.input[0])
         if (layer.op_type=="Cast"):
@@ -199,8 +204,7 @@ def onnx2gpupoly(graph, useAreaHeuristic=True):
             assert inputShape[-1] == data.shape[0]
             outputShape = inputShape[:-1]
             outputShape.append(data.shape[1])
-            outputIndex = len(implemented)
-            print(f"({outputIndex}) <- MatMul({inputIndex}, data {data.shape}) : {inputShape} -> {outputShape}")
+            outputIndex = nn.add_linear(data.transpose(), inputIndex)
             return outputIndex, outputShape
         if (layer.op_type == "MaxPool"):
             inputIndex, inputShape = getLayer(layer.input[0])

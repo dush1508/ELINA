@@ -32,6 +32,7 @@
 #include <vector>
 #include <assert.h>
 #include <cmath>
+#include <cstdlib>
 #include <queue>
 #include <thrust/fill.h>
 #include "layers/input.h"
@@ -95,6 +96,7 @@ void NeuralNetwork::evaluateAffine(Vector<T>& dest, const NeuronFilter<T>& al, i
 	if (!annoyingNeuronList2)
 		gpuErrchk(cudaMalloc((void**)&annoyingNeuronList2, maxLayerSize * sizeof(int)));
 
+	static const bool finalOnly = std::getenv("GPUPOLY_FINAL_ONLY") != nullptr;
 	int an = al.listCriticalNeurons(annoyingNeuronList, dest, annoyingNeurons);
 	int maxNeurBP = (1 << 30) / (maxLayerSize * sizeof(Intv<T>));
 	for (int start = 0; start < an; start += maxNeurBP)
@@ -113,10 +115,12 @@ void NeuralNetwork::evaluateAffine(Vector<T>& dest, const NeuronFilter<T>& al, i
 			exprs.pop();
 			//assert(tmp.m == size);
 			assert(tmp.n == layers[tmp.layer]->outputSize);
-			if (exprs.empty())
+			//FEAT: GPUPOLY_FINAL_ONLY=1 evaluates only at the input layer: no keep-tightest along the way, no early drop,
+			// and the result replaces the forward interval (only the up-front skip stays, like cf's deeppoly_traversal_stop); unset = as published.
+			if (exprs.empty() && (!finalOnly || tmp.layer == 0))
 			{
 				//concreteBounds[tmp.layer]->check();
-				tmp.evaluateAndUpdate(dest, getConcreteBounds<T>(tmp.layer));
+				tmp.evaluateAndUpdate(dest, getConcreteBounds<T>(tmp.layer), finalOnly);
 				//dest.check();
 				nbEval++;
 
@@ -125,6 +129,10 @@ void NeuralNetwork::evaluateAffine(Vector<T>& dest, const NeuronFilter<T>& al, i
 					int an = al.listCriticalNeurons(annoyingNeuronList2, dest, annoyingNeurons, tmp.rows, tmp.m);
 					if (an < tmp.m)
 					{
+						//FEAT: GPUPOLY_FIX_CHUNK=1 goes on to the next chunk instead of skipping all remaining chunks; unset = as published.
+						static const bool fixChunk = std::getenv("GPUPOLY_FIX_CHUNK") != nullptr;
+						if (an == 0 && fixChunk)
+							break;
 						if (an == 0)
 							return;
 						tmp.selectRows(an, annoyingNeuronList2);
